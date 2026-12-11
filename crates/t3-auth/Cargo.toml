@@ -1,0 +1,20 @@
+[package]
+name = "t3-auth"
+description = "T3 Connect authentication: Clerk native email-code sign-in, session tokens and DPoP proof keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+url.workspace = true
+uuid.workspace = true
+p256.workspace = true
+rand_core.workspace = true
+sha2.workspace = true
+base64.workspace = true

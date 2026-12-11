@@ -1,0 +1,13 @@
+[package]
+name = "discord-presence"
+description = "Threaded Discord Rich Presence driver with reconnects, rate limiting and templating"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+discord-rich-presence.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+serde.workspace = true

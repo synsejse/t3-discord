@@ -1,0 +1,27 @@
+[package]
+name = "t3-service"
+description = "t3-discord background service: T3 Connect watcher, presence composer, history recorder and IPC server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+t3-config.workspace = true
+t3-db.workspace = true
+t3-auth.workspace = true
+t3-api.workspace = true
+t3-core.workspace = true
+t3-ipc.workspace = true
+discord-presence.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+notify.workspace = true
+reqwest.workspace = true
+url.workspace = true

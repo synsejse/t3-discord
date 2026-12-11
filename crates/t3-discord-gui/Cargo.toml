@@ -1,0 +1,26 @@
+[package]
+name = "t3-discord-gui"
+description = "Settings and status window for t3-discord (egui)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "t3-discord-gui"
+path = "src/main.rs"
+
+[dependencies]
+t3-config.workspace = true
+t3-ipc = { workspace = true, default-features = false }
+discord-presence.workspace = true
+t3-core.workspace = true
+eframe.workspace = true
+png.workspace = true
+reqwest = { workspace = true, features = ["blocking"] }
+serde.workspace = true
+egui.workspace = true
+open.workspace = true
+chrono.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

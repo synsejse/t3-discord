@@ -1,0 +1,21 @@
+[package]
+name = "t3-ipc"
+description = "Local control protocol (JSON lines over a Unix socket) between the t3-discord tray service and GUI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+tokio = { workspace = true, optional = true }
+tracing.workspace = true
+discord-presence.workspace = true
+t3-core.workspace = true
+
+[features]
+default = ["server"]
+# async server side (used by the service); the blocking client is always available.
+server = ["dep:tokio"]

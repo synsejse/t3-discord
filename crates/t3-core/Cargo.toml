@@ -1,0 +1,12 @@
+[package]
+name = "t3-core"
+description = "Shared domain model for t3-discord: thread activity and presence composition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+t3-config.workspace = true
+discord-presence.workspace = true
+serde.workspace = true
+chrono.workspace = true

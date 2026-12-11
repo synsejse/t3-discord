@@ -1,0 +1,15 @@
+[package]
+name = "t3-db"
+description = "SQLite persistence (Diesel) for t3-discord: account credentials, environment cache, session history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+diesel.workspace = true
+diesel_migrations.workspace = true
+libsqlite3-sys.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde.workspace = true

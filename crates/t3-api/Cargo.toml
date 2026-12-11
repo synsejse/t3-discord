@@ -1,0 +1,21 @@
+[package]
+name = "t3-api"
+description = "T3 Connect client: relay control plane, environment token exchange and the Effect-RPC WebSocket shell stream"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+t3-auth.workspace = true
+t3-core.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+chrono.workspace = true
+url.workspace = true

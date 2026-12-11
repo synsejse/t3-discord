@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/synsejse/t3-discord"
+rust-version = "1.88"
+
+[workspace.dependencies]
+# internal
+t3-config = { path = "crates/t3-config" }
+t3-db = { path = "crates/t3-db" }
+t3-auth = { path = "crates/t3-auth" }
+t3-api = { path = "crates/t3-api" }
+discord-presence = { path = "crates/discord-presence" }
+t3-ipc = { path = "crates/t3-ipc" }
+t3-core = { path = "crates/t3-core" }
+t3-service = { path = "crates/t3-service" }
+
+# async / runtime
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal", "fs", "process"] }
+tokio-util = "0.7"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+# serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+
+# errors / logging
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+# time / ids
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# networking
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2", "charset"] }
+tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+
+# crypto (DPoP, RFC 9449)
+p256 = { version = "0.13", features = ["ecdsa", "std"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = "0.10"
+base64 = "0.22"
+
+# storage
+diesel = { version = "2.2", features = ["sqlite", "chrono", "returning_clauses_for_sqlite_3_35"] }
+diesel_migrations = { version = "2.2", features = ["sqlite"] }
+libsqlite3-sys = { version = "0.35", features = ["bundled"] }
+directories = "6"
+
+# discord
+discord-rich-presence = "1"
+
+# ui / tray
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "persistence"] }
+egui = "0.38"
+ksni = "0.3"
+png = "0.18"
+open = "5"
+clap = { version = "4", features = ["derive", "env"] }
+notify = "8"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

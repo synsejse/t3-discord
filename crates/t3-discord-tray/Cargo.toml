@@ -1,0 +1,22 @@
+[package]
+name = "t3-discord-tray"
+description = "t3-discord background service with a system tray icon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "t3-discord-tray"
+path = "src/main.rs"
+
+[dependencies]
+t3-config.workspace = true
+t3-service.workspace = true
+t3-ipc.workspace = true
+ksni.workspace = true
+png.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+clap.workspace = true

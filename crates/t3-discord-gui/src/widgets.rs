@@ -48,13 +48,29 @@ pub fn field(ui: &mut Ui, label: &str, help: &str, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// A text field in a settings row, reaching the right edge of the column.
 pub fn text_field(ui: &mut Ui, value: &mut String, hint: &str) -> Response {
+    let width = ui.available_width();
+    text_field_sized(ui, value, hint, width)
+}
+
+/// A text field exactly `width` wide.
+pub fn text_field_sized(ui: &mut Ui, value: &mut String, hint: &str, width: f32) -> Response {
     ui.add(
         egui::TextEdit::singleline(value)
             .hint_text(hint)
             .margin(egui::Margin::symmetric(8, 6))
-            .desired_width(ui.available_width().min(360.0)),
+            .desired_width(width.max(24.0)),
     )
+}
+
+/// The width left in this row for fields, once a quiet button labelled
+/// `trailing` and the gaps between `fields` fields and it are set aside.
+pub fn room_before(ui: &Ui, trailing: &str, fields: usize) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let button = ui.painter().layout_no_wrap(trailing.to_owned(), font, Color32::PLACEHOLDER).size().x
+        + 2.0 * ui.spacing().button_padding.x;
+    (ui.available_width() - button - fields as f32 * ui.spacing().item_spacing.x).max(0.0)
 }
 
 /// A status lamp: a filled dot, or a ring when `lit` is false.

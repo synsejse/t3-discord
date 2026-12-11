@@ -5,7 +5,7 @@ use t3_config::{PresenceButton, SmallImage};
 
 use crate::{
     app::App,
-    widgets::{field, muted, quiet_button, section, text_field},
+    widgets::{field, muted, quiet_button, room_before, section, text_field, text_field_sized},
 };
 
 impl App {
@@ -64,7 +64,8 @@ impl App {
             let mut remove = None;
             for (keyword, image) in d.provider_images.iter_mut() {
                 field(ui, keyword, "", |ui| {
-                    text_field(ui, image, "image name");
+                    let room = room_before(ui, "Remove", 1);
+                    text_field_sized(ui, image, "image name", room);
                     if quiet_button(ui, "Remove").clicked() {
                         remove = Some(keyword.clone());
                     }
@@ -111,14 +112,10 @@ impl App {
         let mut remove = None;
         for (i, b) in d.buttons.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                let input = |value, hint, width| {
-                    egui::TextEdit::singleline(value)
-                        .hint_text(hint)
-                        .margin(egui::Margin::symmetric(8, 6))
-                        .desired_width(width)
-                };
-                ui.add(input(&mut b.label, "Button text", 170.0));
-                ui.add(input(&mut b.url, "https://", 300.0));
+                // The text and its link share the row, the link getting the larger part.
+                let room = room_before(ui, "Remove", 2);
+                text_field_sized(ui, &mut b.label, "Button text", room * 0.36);
+                text_field_sized(ui, &mut b.url, "https://", room * 0.64);
                 if quiet_button(ui, "Remove").clicked() {
                     remove = Some(i);
                 }

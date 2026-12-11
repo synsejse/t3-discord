@@ -30,7 +30,7 @@ impl App {
             format!("of agent time today, {week} over the last seven days")
         });
         ui.add_space(14.0);
-        day_strip(ui, sessions, self.page_width);
+        day_strip(ui, sessions);
 
         section(ui, "Running now", "");
         let running: Vec<_> = s.threads.iter().filter(|t| t.activity.is_active()).collect();
@@ -139,14 +139,15 @@ fn length(r: &SessionRecord, now: DateTime<Utc>) -> String {
 }
 
 /// The day as a strip from midnight to midnight, with a bar for every agent run.
-fn day_strip(ui: &mut Ui, sessions: &[SessionRecord], width: f32) {
+fn day_strip(ui: &mut Ui, sessions: &[SessionRecord]) {
+    let width = ui.available_width();
     const DAY: f32 = 86_400.0;
     let p = pal(ui);
     let now = Utc::now();
     let midnight = Local::now().date_naive().and_hms_opt(0, 0, 0).expect("midnight exists");
     let midnight = Local.from_local_datetime(&midnight).earliest().map_or(now, |d| d.with_timezone(&Utc));
 
-    // The strip is the one element that runs the full width of the window.
+    // The strip runs the full width of the column.
     let (rect, response) = ui.allocate_exact_size(vec2(width, 40.0), Sense::hover());
     let x_at = |t: DateTime<Utc>| {
         rect.left() + ((t - midnight).num_seconds() as f32 / DAY).clamp(0.0, 1.0) * rect.width()

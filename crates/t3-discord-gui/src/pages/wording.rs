@@ -5,7 +5,7 @@ use t3_config::{FrameWhen, IdleBehavior, RotationFrame, ThreadSelection};
 
 use crate::{
     app::{App, Preview},
-    widgets::{field, muted, quiet_button, section, text_field, token},
+    widgets::{field, muted, quiet_button, room_before, section, text_field, text_field_sized, token},
 };
 
 impl App {
@@ -88,14 +88,10 @@ impl App {
                             ui.selectable_value(&mut frame.when, when, when_label(when));
                         }
                     });
-                let line = |value, hint, width| {
-                    egui::TextEdit::singleline(value)
-                        .hint_text(hint)
-                        .margin(egui::Margin::symmetric(8, 6))
-                        .desired_width(width)
-                };
-                ui.add(line(&mut frame.details, "First line", 222.0));
-                ui.add(line(&mut frame.state, "Second line", 236.0));
+                // The two lines share what is left of the row.
+                let half = room_before(ui, "Remove", 2) / 2.0;
+                text_field_sized(ui, &mut frame.details, "First line", half);
+                text_field_sized(ui, &mut frame.state, "Second line", half);
                 if quiet_button(ui, "Remove").clicked() {
                     remove = Some(i);
                 }

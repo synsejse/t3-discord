@@ -16,7 +16,7 @@ use crate::{
     monitor::{self, Action, Content},
     poller::{Poller, Service},
     shot::{self, Shot},
-    theme::{self, GUTTER, pal},
+    theme::{self, column, pal},
     widgets::{lamp, primary_button, tab},
 };
 
@@ -82,8 +82,6 @@ pub struct App {
     pub(crate) new_provider_keyword: String,
     pub(crate) email: String,
     pub(crate) code: String,
-    /// Width of the page area; most content keeps to [`theme::MEASURE`] instead.
-    pub(crate) page_width: f32,
     logo: egui::TextureHandle,
     assets: Assets,
     shot: Option<Shot>,
@@ -125,7 +123,6 @@ impl App {
             new_provider_keyword: String::new(),
             email: String::new(),
             code: String::new(),
-            page_width: theme::MEASURE,
             logo: load_logo(&cc.egui_ctx),
             assets: Assets::spawn(cc.egui_ctx.clone()),
             shot: Shot::from_env(),
@@ -366,11 +363,12 @@ impl eframe::App for App {
         }
 
         let ground = pal(root).ground;
-        let sides = |top, bottom| egui::Margin { left: GUTTER, right: GUTTER, top, bottom };
+        // Panels run the width of the window; their content keeps to the column.
+        let band = |fill, space: i8| egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(0, space));
 
         egui::Panel::top("monitor")
             .show_separator_line(false)
-            .frame(egui::Frame::new().fill(Color32::BLACK).inner_margin(sides(22, 22)))
+            .frame(band(Color32::BLACK, 22))
             .show(root, |ui| {
                 let content = self.monitor_content(&link);
                 let images = monitor::Images {
@@ -378,41 +376,42 @@ impl eframe::App for App {
                     large: content.view.as_ref().and_then(|v| self.assets.get(&content.application, &v.large_image)),
                     small: content.view.as_ref().and_then(|v| self.assets.get(&content.application, &v.small_image)),
                 };
-                if let Some(action) = monitor::show(ui, &images, &content) {
+                if let Some(action) = column(ui, |ui| monitor::show(ui, &images, &content)) {
                     self.perform(action);
                 }
             });
 
         egui::Panel::top("tabs")
-            .frame(egui::Frame::new().fill(ground).inner_margin(sides(0, 0)))
+            .frame(band(ground, 0))
             .show(root, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 30.0;
-                    for t in Tab::ALL {
-                        if tab(ui, t.label(), self.tab == t).clicked() {
-                            self.tab = t;
+                column(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 30.0;
+                        for t in Tab::ALL {
+                            if tab(ui, t.label(), self.tab == t).clicked() {
+                                self.tab = t;
+                            }
                         }
-                    }
+                    });
                 });
             });
 
         self.notice = self.notice.take().filter(|n| n.at.elapsed() < Duration::from_secs(6));
         if self.dirty() || self.notice.is_some() {
             egui::Panel::bottom("save_bar")
-                .frame(egui::Frame::new().fill(ground).inner_margin(sides(12, 12)))
-                .show(root, |ui| self.save_bar(ui));
+                .frame(band(ground, 12))
+                .show(root, |ui| column(ui, |ui| self.save_bar(ui)));
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(ground).inner_margin(sides(0, 0)))
+            .frame(band(ground, 0))
             .show(root, |ui| {
+                // The scroll bar stays at the edge of the window; the page keeps to the column.
                 let mut page = ScrollArea::vertical().auto_shrink(false);
                 if let Some(offset) = self.shot.as_ref().and_then(|_| shot::scroll()) {
                     page = page.vertical_scroll_offset(offset);
                 }
-                page.show(ui, |ui| {
-                    self.page_width = ui.available_width();
-                    ui.set_max_width(theme::MEASURE);
+                page.show(ui, |ui| column(ui, |ui| {
                     if let Some(e) = &self.load_error {
                         ui.add_space(20.0);
                         ui.colored_label(
@@ -429,7 +428,7 @@ impl eframe::App for App {
                         Tab::Advanced => self.advanced(ui),
                     }
                     ui.add_space(36.0);
-                });
+                }));
             });
     }
 }

@@ -88,10 +88,21 @@ pub fn pal(ui: &egui::Ui) -> &'static Palette {
     if ui.visuals().dark_mode { &DARK } else { &LIGHT }
 }
 
-/// Left and right margin shared by the monitor, the tabs and the page.
-pub const GUTTER: i8 = 28;
-/// Pages are a single left-aligned column no wider than this.
-pub const MEASURE: f32 = 680.0;
+/// The least room left and right of the column, in a narrow window.
+pub const GUTTER: f32 = 28.0;
+/// The monitor, the tabs and the page share one column no wider than this,
+/// centred in the window.
+pub const MEASURE: f32 = 780.0;
+
+/// Run `add` in the centred column. Everything in the window goes through
+/// this, so the card, the tabs and the settings line up on both sides.
+pub fn column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let full = ui.available_rect_before_wrap();
+    let width = (full.width() - 2.0 * GUTTER).clamp(0.0, MEASURE);
+    let left = full.center().x - width / 2.0;
+    let rect = egui::Rect::from_min_max(egui::pos2(left, full.top()), egui::pos2(left + width, full.bottom()));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), add).inner
+}
 
 // ---------------------------------------------------------------- type
 

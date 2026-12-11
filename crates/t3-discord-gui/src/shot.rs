@@ -6,7 +6,8 @@
 //! `T3_DISCORD_GUI_THEME` (light, dark), `T3_DISCORD_GUI_SIZE` (e.g. `860x1200`),
 //! `T3_DISCORD_GUI_PREVIEW` (working, waiting, idle), `T3_DISCORD_GUI_SCROLL`
 //! (how far down the page to scroll, in points) and `T3_DISCORD_GUI_DEMO=1`
-//! (made-up activity instead of your own threads).
+//! (made-up activity instead of your own threads; see [`crate::demo`] for
+//! the other states it can show).
 
 use std::{
     path::PathBuf,

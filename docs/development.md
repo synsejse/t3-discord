@@ -38,5 +38,7 @@ T3_DISCORD_GUI_DEMO=1 T3_DISCORD_GUI_SHOT=docs/screenshots/today.png \
   T3_DISCORD_GUI_TAB=today T3_DISCORD_GUI_THEME=dark cargo run -p t3-discord-gui
 ```
 
-`T3_DISCORD_GUI_DEMO=1` swaps your own threads for made-up ones. The other options are
+`T3_DISCORD_GUI_DEMO=1` swaps your own threads for made-up ones. Other values show a state
+that is hard to catch on a real account, such as `starting`, `stopped`, `finding` or
+`reaching`; `crates/t3-discord-gui/src/demo.rs` lists them. The remaining options are
 described in `crates/t3-discord-gui/src/shot.rs`.

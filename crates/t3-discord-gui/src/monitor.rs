@@ -8,7 +8,7 @@ use t3_ipc::PresenceView;
 use crate::{
     app::Tab,
     theme::{self, SCREEN},
-    widgets::paint_lamp,
+    widgets::{paint_busy, paint_lamp},
 };
 
 /// Height of the band's content; also the size of the card's image.
@@ -41,6 +41,8 @@ pub struct Content {
     pub lamp: Color32,
     /// A ring instead of a dot when the state is "off".
     pub lit: bool,
+    /// The state is on its way somewhere: a turning mark replaces the lamp.
+    pub busy: bool,
     /// What the headline means, or what to do about it.
     pub line: String,
     pub action: Option<(&'static str, Action)>,
@@ -140,7 +142,11 @@ fn state(ui: &mut Ui, content: &Content, rect: Rect) -> Option<Action> {
     let lamp_center = egui::pos2(headline_pos.x - 14.0, headline_pos.y + headline.size().y / 2.0 + 1.0);
     let line_top = headline_pos.y + headline.size().y + 6.0;
     painter.galley(headline_pos, headline, SCREEN.text);
-    paint_lamp(ui, lamp_center, 5.5, content.lamp, content.lit);
+    if content.busy {
+        paint_busy(ui, lamp_center, 7.0, SCREEN.text);
+    } else {
+        paint_lamp(ui, lamp_center, 5.5, content.lamp, content.lit);
+    }
 
     let mut job =
         LayoutJob::simple_singleline(content.line.clone(), egui::FontId::proportional(theme::SMALL + 0.5), SCREEN.muted);

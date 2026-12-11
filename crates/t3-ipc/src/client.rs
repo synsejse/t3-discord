@@ -22,6 +22,12 @@ impl IpcClient {
         }
     }
 
+    /// How long to wait for the service to answer.
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
     pub fn request(&self, req: &Request) -> Result<Response, IpcError> {
         let stream = UnixStream::connect(&self.socket).map_err(IpcError::NotRunning)?;
         stream.set_read_timeout(Some(self.timeout))?;

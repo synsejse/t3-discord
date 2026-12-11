@@ -2,18 +2,19 @@
 
 use chrono::{DateTime, Local, TimeZone, Utc};
 use egui::{RichText, Sense, Ui, vec2};
-use t3_ipc::{ActivityKind, ServiceStatus, SessionRecord};
+use t3_ipc::{ActivityKind, AuthState, ServiceStatus, SessionRecord};
 
 use crate::{
     app::App,
+    link::{Link, Reach},
     theme::{self, pal},
-    widgets::{muted, primary_button, section, small_muted, state_line},
+    widgets::{busy_line, muted, primary_button, section, small_muted, state_line},
 };
 
 impl App {
-    pub(crate) fn today(&mut self, ui: &mut Ui, status: Option<&ServiceStatus>, sessions: &[SessionRecord]) {
-        let Some(s) = status else {
-            self.service_missing(ui);
+    pub(crate) fn today(&mut self, ui: &mut Ui, link: &Link, sessions: &[SessionRecord]) {
+        let Some(s) = link.status() else {
+            self.service_absent(ui, link);
             return;
         };
         let p = pal(ui);
@@ -34,7 +35,7 @@ impl App {
         section(ui, "Running now", "");
         let running: Vec<_> = s.threads.iter().filter(|t| t.activity.is_active()).collect();
         if running.is_empty() {
-            muted(ui, "No agents are running. Start a thread in T3 Code and it appears here.");
+            nothing_running(ui, s);
         }
         egui::Grid::new("running").num_columns(4).spacing([22.0, 10.0]).max_col_width(250.0).show(ui, |ui| {
             for t in running {
@@ -73,12 +74,60 @@ impl App {
     }
 
     /// Shown instead of a page that needs the background service.
-    pub(crate) fn service_missing(&mut self, ui: &mut Ui) {
-        section(ui, "The background service isn't running", "");
-        ui.label("It keeps the connection to T3 and Discord open. This window only changes its settings.");
-        ui.add_space(6.0);
-        if primary_button(ui, "Start service").clicked() {
-            self.start_service();
+    pub(crate) fn service_absent(&mut self, ui: &mut Ui, link: &Link) {
+        match link {
+            Link::Up(_) => {}
+            Link::Checking => {
+                ui.add_space(28.0);
+                busy_line(ui, "Connecting to the background service");
+            }
+            Link::Starting => {
+                section(ui, "Starting the background service", "");
+                busy_line(ui, "Waiting for it to answer");
+            }
+            Link::Stopped => {
+                section(ui, "The background service isn't running", "");
+                ui.label("It keeps the connection to T3 and Discord open. This window only changes its settings.");
+                ui.add_space(6.0);
+                if primary_button(ui, "Start service").clicked() {
+                    self.start_service();
+                }
+            }
+            Link::Unresponsive(reason) => {
+                section(ui, "The background service isn't answering", "");
+                ui.label("It is running but did not reply. This window keeps trying.");
+                small_muted(ui, reason);
+            }
+        }
+    }
+}
+
+/// Why the list of running agents is empty: still loading, or really nothing.
+fn nothing_running(ui: &mut Ui, s: &ServiceStatus) {
+    let reach = match &s.auth {
+        AuthState::SignedIn { .. } => Reach::of(s),
+        AuthState::SignedOut | AuthState::Error { .. } => {
+            muted(ui, "Sign in on the Account tab and your agents appear here.");
+            return;
+        }
+        AuthState::Working { .. } | AuthState::AwaitingCode { .. } => {
+            muted(ui, "Your agents appear here once you are signed in.");
+            return;
+        }
+    };
+    match (&reach, reach.line()) {
+        (_, None) => {
+            muted(ui, "No agents are running. Start a thread in T3 Code and it appears here.");
+        }
+        (_, Some(line)) if reach.busy() => busy_line(ui, &line),
+        (Reach::NeedsApproval, Some(line)) => {
+            muted(ui, format!("{line}. The code is on the Account tab."));
+        }
+        (Reach::NoneLinked, Some(line)) => {
+            muted(ui, format!("{line}. Link T3 Code to T3 Connect and its agents appear here."));
+        }
+        (_, Some(line)) => {
+            muted(ui, format!("{line}."));
         }
     }
 }

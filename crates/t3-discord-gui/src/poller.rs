@@ -7,15 +7,27 @@ use std::{
         mpsc::{self, RecvTimeoutError},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use t3_ipc::{IpcClient, Request, Response, ServiceStatus, SessionRecord};
+use t3_ipc::{IpcClient, IpcError, Request, Response, ServiceStatus, SessionRecord};
+
+/// What the last attempt to reach the background service found.
+#[derive(Clone, Default)]
+pub enum Service {
+    /// Not asked yet, or the first answer is still on its way.
+    #[default]
+    Unknown,
+    /// Nothing is listening on the socket.
+    Stopped,
+    /// Something is listening, but it did not give a usable answer.
+    Unresponsive(String),
+    Up(Box<ServiceStatus>),
+}
 
 #[derive(Default)]
 pub struct Shared {
-    /// `Ok` = latest status, `Err` = why the service is unreachable.
-    pub status: Option<Result<ServiceStatus, String>>,
+    pub service: Service,
     pub sessions: Vec<SessionRecord>,
     /// Why the last action failed (shown in the footer).
     pub last_message: Option<(bool, String)>,
@@ -26,9 +38,18 @@ pub struct Poller {
     tx: mpsc::Sender<Request>,
 }
 
+/// How often to ask a running service, and how often to look for one that is not there.
+const POLL_UP: Duration = Duration::from_millis(1000);
+const POLL_DOWN: Duration = Duration::from_millis(250);
+const SESSIONS_EVERY: Duration = Duration::from_secs(10);
+
 impl Poller {
     pub fn spawn(client: IpcClient, ctx: egui::Context) -> Self {
-        let shared = Arc::new(Mutex::new(Shared::default()));
+        // Ask once before the first frame, so the window opens on the real
+        // state. A stuck service gets a short wait and the thread takes over.
+        let first = ask(&client.clone().with_timeout(Duration::from_millis(250)));
+        let service = if matches!(first, Service::Unresponsive(_)) { Service::Unknown } else { first };
+        let shared = Arc::new(Mutex::new(Shared { service, ..Shared::default() }));
         let (tx, rx) = mpsc::channel::<Request>();
         let s = shared.clone();
         thread::Builder::new()
@@ -43,49 +64,44 @@ impl Poller {
     }
 }
 
+fn ask(client: &IpcClient) -> Service {
+    match client.status() {
+        Ok(status) => Service::Up(Box::new(status)),
+        Err(IpcError::NotRunning(_)) => Service::Stopped,
+        Err(e) => Service::Unresponsive(e.to_string()),
+    }
+}
+
 fn run(client: IpcClient, ctx: egui::Context, shared: Arc<Mutex<Shared>>, rx: mpsc::Receiver<Request>) {
-    let mut tick = 0u32;
+    let mut sessions_at: Option<Instant> = None;
+    let mut wait = Duration::ZERO;
     loop {
-        match rx.recv_timeout(Duration::from_millis(1000)) {
+        match rx.recv_timeout(wait) {
             Ok(req) => {
                 // Successes are confirmed by the UI itself; only failures are reported back.
-                let message = match client.request(&req) {
-                    Ok(Response::Sessions { sessions }) => {
-                        shared.lock().unwrap().sessions = sessions;
-                        None
-                    }
-                    Ok(_) => None,
-                    Err(e) => Some((false, e.to_string())),
-                };
-                if message.is_some() {
-                    shared.lock().unwrap().last_message = message;
+                match client.request(&req) {
+                    Ok(Response::Sessions { sessions }) => shared.lock().unwrap().sessions = sessions,
+                    Ok(_) => {}
+                    Err(e) => shared.lock().unwrap().last_message = Some((false, e.to_string())),
                 }
-                refresh_status(&client, &shared);
-                continue_poll(&ctx);
-                continue;
             }
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }
 
-        let status = client.status().map_err(|e| e.to_string());
-        let refresh_sessions = status.is_ok() && tick.is_multiple_of(10);
-        shared.lock().unwrap().status = Some(status);
-        if refresh_sessions
+        let service = ask(&client);
+        let up = matches!(service, Service::Up(_));
+        shared.lock().unwrap().service = service;
+        if !up {
+            // Fetch the history again as soon as the service is back.
+            sessions_at = None;
+        } else if sessions_at.is_none_or(|at| at.elapsed() >= SESSIONS_EVERY)
             && let Ok(Response::Sessions { sessions }) = client.request(&Request::RecentSessions { limit: 200 })
         {
             shared.lock().unwrap().sessions = sessions;
+            sessions_at = Some(Instant::now());
         }
-        tick = tick.wrapping_add(1);
-        continue_poll(&ctx);
+        wait = if up { POLL_UP } else { POLL_DOWN };
+        ctx.request_repaint();
     }
-}
-
-fn refresh_status(client: &IpcClient, shared: &Arc<Mutex<Shared>>) {
-    let status = client.status().map_err(|e| e.to_string());
-    shared.lock().unwrap().status = Some(status);
-}
-
-fn continue_poll(ctx: &egui::Context) {
-    ctx.request_repaint();
 }

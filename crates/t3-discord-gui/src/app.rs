@@ -5,13 +5,16 @@ use std::time::{Duration, Instant};
 use chrono::Utc;
 use egui::{Color32, ScrollArea, Ui};
 use t3_config::{Config, Paths, ThemeChoice};
-use t3_ipc::{ActivityKind, AuthState, DiscordStatus, IpcClient, Request, ServiceStatus, ThreadSummary};
+use t3_ipc::{
+    ActivityKind, AuthState, DiscordStatus, IpcClient, Request, ServiceStatus, SessionRecord, ThreadSummary,
+};
 
 use crate::{
     assets::Assets,
     demo,
+    link::{Link, Reach},
     monitor::{self, Action, Content},
-    poller::Poller,
+    poller::{Poller, Service},
     shot::{self, Shot},
     theme::{self, GUTTER, pal},
     widgets::{lamp, primary_button, tab},
@@ -52,6 +55,9 @@ pub enum Preview {
     Idle,
 }
 
+/// How long a service this window launched gets to answer before it counts as failed.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// A short confirmation or failure shown in the bar at the bottom.
 struct Notice {
     ok: bool,
@@ -69,6 +75,8 @@ pub struct App {
     pub(crate) draft: Config,
     load_error: Option<String>,
     notice: Option<Notice>,
+    /// When this window launched the service, until it answers or times out.
+    starting: Option<Instant>,
     pub(crate) preview: Preview,
     pub(crate) new_hidden_project: String,
     pub(crate) new_provider_keyword: String,
@@ -106,6 +114,7 @@ impl App {
             saved,
             load_error,
             notice: None,
+            starting: None,
             preview: match named("T3_DISCORD_GUI_PREVIEW").as_deref() {
                 Some("working") => Preview::Working,
                 Some("waiting") => Preview::Waiting,
@@ -161,7 +170,7 @@ impl App {
             Ok(mut child) => {
                 // Reap it if it ever exits while this window is still open.
                 std::thread::spawn(move || drop(child.wait()));
-                self.confirm("Starting the service");
+                self.starting = Some(Instant::now());
             }
             Err(e) => self.fail(format!("Could not start {}: {e}", exe.display())),
         }
@@ -180,6 +189,39 @@ impl App {
             Action::StartService => self.start_service(),
             Action::Open(tab) => self.tab = tab,
         }
+    }
+
+    /// The service's state for this frame, and the recent agent runs.
+    fn observe(&mut self) -> (Link, Vec<SessionRecord>) {
+        if let Some(link) = demo::link(&self.saved) {
+            return (link, demo::sessions());
+        }
+        let mut shared = self.poller.shared.lock().unwrap();
+        let failure = shared.last_message.take();
+        let (service, sessions) = (shared.service.clone(), shared.sessions.clone());
+        drop(shared);
+        if let Some((_, text)) = failure {
+            self.fail(text);
+        }
+
+        let link = match service {
+            Service::Up(status) => {
+                self.starting = None;
+                Link::Up(status)
+            }
+            Service::Unknown => Link::Checking,
+            _ if self.starting.is_some_and(|at| at.elapsed() < START_TIMEOUT) => Link::Starting,
+            down => {
+                if self.starting.take().is_some() {
+                    self.fail("The background service did not start. Run t3-discord-tray in a terminal to see why.");
+                }
+                match down {
+                    Service::Unresponsive(reason) => Link::Unresponsive(reason),
+                    _ => Link::Stopped,
+                }
+            }
+        };
+        (link, sessions)
     }
 
     /// Threads to compose a preview from, and whether they are sample data.
@@ -204,8 +246,8 @@ impl App {
         }
     }
 
-    fn monitor_content(&self, status: Option<&Result<ServiceStatus, String>>) -> Content {
-        let live = status.and_then(|s| s.as_ref().ok());
+    fn monitor_content(&self, link: &Link) -> Content {
+        let live = link.status();
         // A preview shows the application being edited; the live card shows the saved one.
         let application = |draft: bool| {
             if draft { &self.draft } else { &self.saved }.discord.application_id.clone()
@@ -216,9 +258,13 @@ impl App {
             headline,
             lamp: theme::SCREEN.muted,
             lit: false,
+            busy: false,
             line: line.to_owned(),
             action,
         };
+        // On its way somewhere, with nothing for you to do.
+        let busy = |headline, line: &str| Content { busy: true, ..off(headline, line, None) };
+        let alert = |color, headline, line: &str, action| Content { lamp: color, lit: true, ..off(headline, line, action) };
 
         let forced_preview = self.tab == Tab::Wording && self.preview != Preview::Live;
         if self.dirty() || forced_preview {
@@ -239,60 +285,63 @@ impl App {
             };
         }
 
-        let Some(status) = status else {
-            return off("Starting", "Connecting to the background service", None);
-        };
-        let s = match status {
-            Ok(s) => s,
-            Err(_) => {
-                return Content {
-                    lamp: theme::PROBLEM,
-                    lit: true,
-                    ..off(
-                        "Offline",
-                        "The background service isn't running",
-                        Some(("Start service", Action::StartService)),
-                    )
-                };
+        let s = match link {
+            Link::Up(s) => s,
+            Link::Checking => return busy("Connecting", "Reaching the background service"),
+            Link::Starting => return busy("Starting", "Waiting for the background service"),
+            Link::Stopped => {
+                return alert(
+                    theme::PROBLEM,
+                    "Offline",
+                    "The background service isn't running",
+                    Some(("Start service", Action::StartService)),
+                );
+            }
+            Link::Unresponsive(_) => {
+                return alert(theme::PROBLEM, "Not responding", "The background service isn't answering", None);
             }
         };
         let open = |label, tab: Tab| (self.tab != tab).then_some((label, Action::Open(tab)));
+        let hide = Some(("Hide from Discord", Action::Hide));
         match (&s.auth, &s.discord) {
-            (AuthState::SignedOut | AuthState::Error { .. }, _) => {
-                off("Signed out", "Sign in to T3 to go live", open("Sign in", Tab::Account))
+            (AuthState::SignedOut, _) => off("Signed out", "Sign in to T3 to go live", open("Sign in", Tab::Account)),
+            (AuthState::Error { .. }, _) => {
+                alert(theme::PROBLEM, "Signed out", "Sign in to T3 again to go live", open("Sign in", Tab::Account))
             }
-            (AuthState::Working { .. } | AuthState::AwaitingCode { .. }, _) => Content {
-                lamp: theme::WAITING,
-                lit: true,
-                ..off("Signing in", "Enter the code T3 emailed you", open("Enter code", Tab::Account))
-            },
+            (AuthState::Working { message }, _) => busy("Signing in", message.trim_end_matches('…')),
+            (AuthState::AwaitingCode { .. }, _) => alert(
+                theme::WAITING,
+                "Signing in",
+                "Enter the code T3 emailed you",
+                open("Enter code", Tab::Account),
+            ),
             _ if s.paused => off("Hidden", "Nothing is shown on Discord", Some(("Show on Discord", Action::Show))),
-            (_, Some(DiscordStatus::NotConfigured)) => Content {
-                lamp: theme::WAITING,
-                lit: true,
-                ..off("Not set up", "Add your Discord application ID", open("Open Discord settings", Tab::Discord))
-            },
-            (_, Some(DiscordStatus::Unavailable(_))) => Content {
-                lamp: theme::PROBLEM,
-                lit: true,
-                ..off("No Discord", "Open the Discord desktop app to go live", None)
-            },
-            (_, Some(DiscordStatus::Connecting)) => Content {
-                lamp: theme::WAITING,
-                lit: true,
-                ..off("Connecting", "Reaching the Discord desktop app", None)
-            },
-            _ => match &s.presence {
-                Some(view) => Content {
-                    application: application(false),
+            (_, Some(DiscordStatus::NotConfigured)) => alert(
+                theme::WAITING,
+                "Not set up",
+                "Add your Discord application ID",
+                open("Open Discord settings", Tab::Discord),
+            ),
+            (_, Some(DiscordStatus::Unavailable(_))) => {
+                alert(theme::PROBLEM, "No Discord", "Open the Discord desktop app to go live", None)
+            }
+            (_, Some(DiscordStatus::Connecting)) => busy("Connecting", "Reaching the Discord desktop app"),
+            _ => match (&s.presence, Reach::of(s)) {
+                (Some(view), _) => Content {
                     view: Some(view.clone()),
-                    headline: "Live",
-                    lamp: theme::LIVE,
-                    lit: true,
-                    line: "Showing on Discord".into(),
-                    action: Some(("Hide from Discord", Action::Hide)),
+                    ..alert(theme::LIVE, "Live", "Showing on Discord", hide)
                 },
-                None => off("Standing by", "Nothing to show right now", Some(("Hide from Discord", Action::Hide))),
+                (None, reach) if reach.busy() => busy("Connecting", &reach.line().unwrap_or_default()),
+                (None, Reach::NeedsApproval) => alert(
+                    theme::WAITING,
+                    "Approval needed",
+                    "Approve this device in T3 Code",
+                    open("See the code", Tab::Account),
+                ),
+                (None, Reach::Ready) if s.threads.iter().any(|t| t.activity.is_active()) => {
+                    off("Standing by", "Nothing to show right now", hide)
+                }
+                (None, reach) => off("Standing by", &reach.line().unwrap_or("No agents are running".into()), hide),
             },
         }
     }
@@ -306,19 +355,7 @@ impl eframe::App for App {
             shot.tick(&ctx);
         }
 
-        let (status, sessions) = if demo::enabled() {
-            (Some(Ok(demo::status(&self.saved))), demo::sessions())
-        } else {
-            let mut shared = self.poller.shared.lock().unwrap();
-            let failure = shared.last_message.take();
-            let snapshot = (shared.status.clone(), shared.sessions.clone());
-            drop(shared);
-            if let Some((_, text)) = failure {
-                self.fail(text);
-            }
-            snapshot
-        };
-        let live = status.as_ref().and_then(|s| s.as_ref().ok()).cloned();
+        let (link, sessions) = self.observe();
 
         // The elapsed timer and rotating lines move on their own.
         ctx.request_repaint_after(Duration::from_secs(1));
@@ -335,7 +372,7 @@ impl eframe::App for App {
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(Color32::BLACK).inner_margin(sides(22, 22)))
             .show(root, |ui| {
-                let content = self.monitor_content(status.as_ref());
+                let content = self.monitor_content(&link);
                 let images = monitor::Images {
                     logo: &self.logo,
                     large: content.view.as_ref().and_then(|v| self.assets.get(&content.application, &v.large_image)),
@@ -384,8 +421,8 @@ impl eframe::App for App {
                         );
                     }
                     match self.tab {
-                        Tab::Today => self.today(ui, live.as_ref(), &sessions),
-                        Tab::Account => self.account(ui, live.as_ref()),
+                        Tab::Today => self.today(ui, &link, &sessions),
+                        Tab::Account => self.account(ui, &link),
                         Tab::Wording => self.wording(ui),
                         Tab::Discord => self.discord(ui),
                         Tab::Privacy => self.privacy(ui),

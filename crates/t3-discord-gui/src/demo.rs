@@ -1,5 +1,9 @@
 //! Made-up activity for screenshots, so they never show anyone's real threads.
 //! Turned on with `T3_DISCORD_GUI_DEMO=1` (see [`crate::shot`]).
+//!
+//! Other values show a state that is hard to catch on a real account:
+//! `checking`, `starting`, `stopped`, `unresponsive`, `signedout`, `signing`,
+//! `code`, `finding`, `reaching`, `approval`, `offline` and `standby`.
 
 use chrono::{Duration, Utc};
 use t3_config::Config;
@@ -8,8 +12,58 @@ use t3_ipc::{
     ThreadSummary,
 };
 
-pub fn enabled() -> bool {
-    crate::shot::var("T3_DISCORD_GUI_DEMO").is_some()
+use crate::link::Link;
+
+/// The made-up service state, or `None` when the demo is off.
+pub fn link(config: &Config) -> Option<Link> {
+    let scenario = crate::shot::var("T3_DISCORD_GUI_DEMO")?.to_lowercase();
+    let machine = |name: &str, link| EnvironmentStatus { id: name.into(), name: name.into(), watched: true, link };
+    let mut s = status(config);
+    let quiet = |s: &mut ServiceStatus| {
+        s.presence = None;
+        s.threads.clear();
+    };
+    match scenario.as_str() {
+        "checking" => return Some(Link::Checking),
+        "starting" => return Some(Link::Starting),
+        "stopped" => return Some(Link::Stopped),
+        "unresponsive" => return Some(Link::Unresponsive("I/O error: timed out".into())),
+        "signedout" => {
+            quiet(&mut s);
+            s.environments.clear();
+            s.auth = AuthState::SignedOut;
+        }
+        "signing" => {
+            quiet(&mut s);
+            s.environments.clear();
+            s.auth = AuthState::Working { message: "Checking the code…".into() };
+        }
+        "code" => {
+            quiet(&mut s);
+            s.environments.clear();
+            s.auth = AuthState::AwaitingCode { email: "you@example.com".into() };
+        }
+        "finding" => {
+            quiet(&mut s);
+            s.environments.clear();
+            s.listing_machines = true;
+        }
+        "reaching" => {
+            quiet(&mut s);
+            s.environments = vec![machine("workstation", LinkState::Connecting), machine("laptop", LinkState::Offline)];
+        }
+        "approval" => {
+            quiet(&mut s);
+            s.environments = vec![machine("workstation", LinkState::ApprovalPending { code: "ABCD-EFGH".into() })];
+        }
+        "offline" => {
+            quiet(&mut s);
+            s.environments = vec![machine("workstation", LinkState::Offline), machine("laptop", LinkState::Offline)];
+        }
+        "standby" => quiet(&mut s),
+        _ => {}
+    }
+    Some(Link::Up(Box::new(s)))
 }
 
 struct Run {
@@ -50,7 +104,7 @@ pub fn sessions() -> Vec<SessionRecord> {
         .collect()
 }
 
-pub fn status(config: &Config) -> ServiceStatus {
+fn status(config: &Config) -> ServiceStatus {
     let now = Utc::now();
     let threads: Vec<ThreadSummary> = RUNS
         .iter()
@@ -79,6 +133,7 @@ pub fn status(config: &Config) -> ServiceStatus {
         version: env!("CARGO_PKG_VERSION").into(),
         auth: AuthState::SignedIn { user_id: "demo".into(), display_name: Some("Demo account".into()), email: None },
         environments: vec![machine("workstation", LinkState::Connected), machine("laptop", LinkState::Offline)],
+        listing_machines: false,
         discord: Some(DiscordStatus::Connected),
         paused: false,
         presence: t3_core::compose(config, &threads, stats, now),

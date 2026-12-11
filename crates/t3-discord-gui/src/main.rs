@@ -6,6 +6,7 @@
 mod app;
 mod assets;
 mod demo;
+mod link;
 mod monitor;
 mod pages;
 mod poller;

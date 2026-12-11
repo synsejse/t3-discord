@@ -1,18 +1,19 @@
 //! Account: signing in to T3 and choosing which machines to follow.
 
 use egui::Ui;
-use t3_ipc::{AuthState, LinkState, Request, ServiceStatus};
+use t3_ipc::{AuthState, LinkState, Request};
 
 use crate::{
     app::App,
+    link::Link,
     theme::{self, pal},
-    widgets::{muted, primary_button, section, state_line},
+    widgets::{busy_line, muted, primary_button, section, state_line},
 };
 
 impl App {
-    pub(crate) fn account(&mut self, ui: &mut Ui, status: Option<&ServiceStatus>) {
-        let Some(s) = status else {
-            self.service_missing(ui);
+    pub(crate) fn account(&mut self, ui: &mut Ui, link: &Link) {
+        let Some(s) = link.status() else {
+            self.service_absent(ui, link);
             return;
         };
         let p = pal(ui);
@@ -29,10 +30,7 @@ impl App {
             }
             AuthState::Working { message } => {
                 section(ui, "Signing in", "");
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label(message);
-                });
+                busy_line(ui, message.trim_end_matches('…'));
             }
             AuthState::AwaitingCode { email } => {
                 section(ui, "Enter your code", &format!("T3 sent a six-digit code to {email}."));
@@ -77,7 +75,9 @@ impl App {
         }
 
         section(ui, "Machines", "Tick the machines to follow. With none ticked, all of them are followed.");
-        if s.environments.is_empty() {
+        if s.environments.is_empty() && s.listing_machines {
+            busy_line(ui, "Finding your machines");
+        } else if s.environments.is_empty() {
             muted(ui, "No machines yet. They appear once you sign in and T3 Code is linked to T3 Connect.");
         }
         egui::Grid::new("machines").num_columns(2).spacing([28.0, 8.0]).show(ui, |ui| {
@@ -93,7 +93,11 @@ impl App {
                 }
                 let (color, lit, text) = match &env.link {
                     LinkState::Connected => (theme::LIVE, true, "Connected".to_owned()),
-                    LinkState::Connecting => (theme::WAITING, true, "Connecting".to_owned()),
+                    LinkState::Connecting => {
+                        busy_line(ui, "Connecting");
+                        ui.end_row();
+                        continue;
+                    }
                     LinkState::Disconnected => (p.muted, false, "Not followed".to_owned()),
                     LinkState::Offline => (p.muted, false, "Machine is offline".to_owned()),
                     LinkState::ApprovalPending { code } => {

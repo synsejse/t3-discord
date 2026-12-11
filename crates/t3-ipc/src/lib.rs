@@ -102,6 +102,9 @@ pub struct ServiceStatus {
     pub version: String,
     pub auth: AuthState,
     pub environments: Vec<EnvironmentStatus>,
+    /// Signed in, but the relay has not answered with the list of machines yet.
+    #[serde(default)]
+    pub listing_machines: bool,
     pub discord: Option<DiscordStatus>,
     pub paused: bool,
     pub presence: Option<PresenceView>,

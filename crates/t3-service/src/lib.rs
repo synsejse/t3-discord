@@ -83,6 +83,8 @@ struct Account {
     relay: Arc<RelayClient>,
     saved_credentials: String,
     environments: Vec<RelayEnvironment>,
+    /// Whether the relay has answered with the list of machines, or failed to.
+    listed: bool,
     watchers: HashMap<String, CancellationToken>,
 }
 
@@ -515,6 +517,7 @@ impl Service {
             relay,
             saved_credentials,
             environments: Vec::new(),
+            listed: false,
             watchers: HashMap::new(),
         });
         // Show cached environments immediately.
@@ -581,6 +584,9 @@ impl Service {
             return; // stale (signed out / switched account meanwhile)
         }
         self.persist_credentials_if_changed();
+        if let Some(acc) = self.account.as_mut() {
+            acc.listed = true;
+        }
         match res {
             Ok(envs) => {
                 self.notice = None;
@@ -742,6 +748,7 @@ impl Service {
             version: VERSION.into(),
             auth: self.auth.clone(),
             environments: envs,
+            listing_machines: self.account.as_ref().is_some_and(|a| !a.listed),
             discord: self.discord_status.clone(),
             paused: self.paused,
             presence: self.last_presence.clone(),

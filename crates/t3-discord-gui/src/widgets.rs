@@ -71,6 +71,35 @@ pub fn paint_lamp(ui: &Ui, center: egui::Pos2, radius: f32, color: Color32, lit:
     }
 }
 
+/// Work in progress: a short arc going round a faint ring. It stands where a
+/// lamp would, for states that are on their way somewhere.
+pub fn paint_busy(ui: &Ui, center: egui::Pos2, radius: f32, color: Color32) {
+    const WIDTH: f32 = 2.0;
+    const SECONDS_PER_TURN: f64 = 0.9;
+    let radius = radius - WIDTH / 2.0;
+    let turn = (ui.input(|i| i.time) / SECONDS_PER_TURN).fract() as f32 * std::f32::consts::TAU;
+    let arc = (0..=10)
+        .map(|step| {
+            let angle = turn + step as f32 / 10.0 * 1.9;
+            center + radius * egui::vec2(angle.cos(), angle.sin())
+        })
+        .collect();
+    ui.painter().circle_stroke(center, radius, Stroke::new(WIDTH, color.gamma_multiply(0.3)));
+    ui.painter().add(egui::Shape::line(arc, Stroke::new(WIDTH, color)));
+    ui.ctx().request_repaint();
+}
+
+/// The busy mark followed by what is being waited for. It takes the same
+/// room as a lamp, so the two line up in a list.
+pub fn busy_line(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 7.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+        paint_busy(ui, rect.center(), 6.0, pal(ui).ink);
+        ui.label(text);
+    });
+}
+
 /// A lamp followed by a plain-text state. The lamp carries the colour; the text stays ink.
 pub fn state_line(ui: &mut Ui, color: Color32, lit: bool, text: &str) {
     ui.horizontal(|ui| {
